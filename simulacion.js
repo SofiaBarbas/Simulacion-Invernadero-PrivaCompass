@@ -1,7 +1,17 @@
-/* MÉTODO DE EULER
-   El tiempo se divide en pasos cortos (PASO = 0,02 min = 1,2 s) para simular la continuidad.
+/* SIMULACIÓN DEL LAZO DE TEMPERATURA
+   Cada bloque del diagrama es un sistema de PRIMER ORDEN:
+   
+   G(s) = G / (τ·s + 1)  ⇔  τ · dΘo/dt + Θo = G · Θi
+
+MÉTODO DE EULER
+   El tiempo se divide en pasos cortos (PASO = 0,02 min = 1,2 s) para simular la continuidad
    En cada paso se calcula:
-   temperatura_nueva = temperatura_actual + (velocidad de cambio × PASO)
+   
+   Θo_nueva = Θo_actual + PASO · (G · Θi − Θo_actual) / τ
+
+   Vref = referencia
+   Vf = salida medida
+   Señal de error (e) = Vref − Vf
 */
 
 // ===== PARÁMETROS SUPUESTOS DEL MODELO =====
@@ -13,7 +23,6 @@ const parametros = {
     perdidaPuerta: 1.5,        // pérdida extra con la puerta abierta
     retardoCalefaccion: 3,     // retardo de cada etapa de la calefacción por tubos (min)
     retardoSensor: 0.5,        // retardo del sensor (min)
-    ruidoSensor: 0.03          // desvío estándar del ruido del sensor (°C)
 };
 
 const PASO = 0.02;    // paso de integración (min)
@@ -48,13 +57,12 @@ function reiniciar() {
     estado = {
         tiempo: 0,                  // tiempo simulado (min)
         tempReal: 20,               // temperatura real del aire (°C)
-        tempMedida: 20,             // temperatura que "ve" el sensor (°C)
+        salida: 20,                 // temperatura que "ve" el sensor (°C)
         etapa1Calefaccion: 0.4,     // primera etapa de retardo de la calefacción
         potenciaCalefaccion: 0.4,   // calor que llega al aire (0 a 1)
         integral: 0.4,              // parte integral del PI
         ordenCalefaccion: 0.4,      // orden que da el controlador a la calefacción (0 a 1)
         aperturaVentanas: 0,        // apertura de las ventanas (0 a 1)
-        salida: 20,                 // medición con ruido: la salida del sistema (°C)
         radiacionEfectiva: 150      // radiación que llega de verdad (slider + pico de sol)
     };
 
@@ -68,25 +76,29 @@ function reiniciar() {
     mostrarRegistro();
 }
 
-// numero aleatorio con distribución normal para el ruido del sensor
-function ruidoGaussiano() {
-    const u = 1 - Math.random(), v = Math.random();
-    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+
+// ===== BLOQUE DE PRIMER ORDEN =====
+
+// G(s) = G / (τ·s + 1):  la salida se acerca a G·entrada con velocidad 1/τ
+function primerOrden(salidaActual, entradaBloque, G, tau) {
+    return salidaActual + PASO * (G * entradaBloque - salidaActual) / tau;
 }
 
-// ===== CONTROLADOR =====
 // limita al valor en un rango
-// esta es una de las no linealidades del sistema (no baja de 0 ni sube de 100)
+// esta es una de las no linealidades del sistema (la valvula no baja de 0 ni sube de 100)
 function limitar(valor, minimo, maximo) {
     return Math.min(maximo, Math.max(minimo, valor));
 }
 
-// Calefacción: control PI (válvula mezcladora), con feedforward opcional
-function controlCalefaccion(error) {
-    const parteProporcional = entrada.kp * error;
-    const parteIntegral = entrada.ti > 0 ? estado.integral : 0;   // ti = 0 → sólo P
 
-    // Feedforward: si hay sol, bajamos la calefacción por adelantado
+// ===== CONTROLADOR =====
+
+// Calefacción: control Proporcional Integral (válvula mezcladora), con feedforward opcional
+function controlCalefaccion(e) {
+    const parteProporcional = entrada.kp * e;
+    const parteIntegral = entrada.ti > 0 ? estado.integral : 0;  // ti = 0 → sólo P
+
+    // Feedforward: si hay sol, se baja la calefacción por adelantado (un par de minutos)
     // en la misma cantidad de calor que va a aportar el sol
     const compensacionSol = entrada.feedforward
         ? (parametros.gananciaSol * estado.radiacionEfectiva) / parametros.gananciaCalefaccion
@@ -95,30 +107,29 @@ function controlCalefaccion(error) {
     const ordenSinLimite = parteProporcional + parteIntegral - compensacionSol;
     const orden = limitar(ordenSinLimite, 0, 1);
 
-    // Actualiza la integral, salvo que la válvula ya esté al tope
+    // la integral acumula el error (Gi · e · PASO), salvo que la válvula ya esté al tope
     if (entrada.ti > 0) {
-        const topeArriba = ordenSinLimite >= 1 && error > 0;
-        const topeAbajo = ordenSinLimite <= 0 && error < 0;
-        if (!topeArriba && !topeAbajo) {
-            estado.integral += (entrada.kp / entrada.ti) * error * PASO;
-        }
+        const alTope = (ordenSinLimite >= 1 && e > 0) || (ordenSinLimite <= 0 && e < 0);
+        if (!alTope) estado.integral += (entrada.kp / entrada.ti) * e * PASO;
     }
     return orden;
 }
 
 // Ventanas: control proporcional con banda
-function controlVentanas(medicion) {
-    const umbral = entrada.referencia + entrada.offsetVentilacion; // desde aca empiezan a abrir
-    let apertura = (medicion - umbral) / entrada.bandaVentanas;    // 0 en el umbral, 1 al final de la banda
-    apertura = limitar(apertura, 0, 1);
+function controlVentanas(Vf) {
+    const umbral = entrada.referencia + entrada.offsetVentilacion; // desde acá empiezan a abrir
+    let apertura = limitar((Vf - umbral) / entrada.bandaVentanas, 0, 1);
     if (entrada.lluvia) apertura = Math.min(apertura, 0.1);        // con lluvia, como mucho 10 %
     return apertura;
 }
 
+
+// ===== UN PASO DE SIMULACIÓN (recorre el diagrama de bloques) =====
+
 function pasoSimulacion() {
     const p = parametros;
 
-    // --- Perturbaciones temporales activas en el momento ---
+    // Perturbaciones temporales activas en el momento
     let solExtra = 0;
     let perdidaPuertaAhora = 0;
     for (const perturbacion of perturbacionesTemporales) {
@@ -129,35 +140,35 @@ function pasoSimulacion() {
     }
     estado.radiacionEfectiva = Math.min(1000, entrada.radiacion + solExtra);
 
-    // --- Elemento de medicion: el sensor sigue a la temperatura real con retardo ---
-    estado.tempMedida += PASO * (estado.tempReal - estado.tempMedida) / p.retardoSensor;
-    estado.salida = estado.tempMedida + p.ruidoSensor * ruidoGaussiano();
+    // Comparador: Señal de error (e) = Vref − Vf
+    const e = entrada.referencia - estado.salida;
 
-    // --- Controlador: compara la medicion con la referencia y decide ---
-    const error = entrada.referencia - estado.salida;          // e = r − y
-    const ordenCalefaccion = controlCalefaccion(error);
+    // Controlador
+    const ordenCalefaccion = controlCalefaccion(e);
     const aperturaVentanas = controlVentanas(estado.salida);
 
-    // --- Actuador de calefacción: dos etapas de retardo (el agua tarda en calentar los tubos) ---
-    estado.etapa1Calefaccion += PASO * (ordenCalefaccion - estado.etapa1Calefaccion) / p.retardoCalefaccion;
-    estado.potenciaCalefaccion += PASO * (estado.etapa1Calefaccion - estado.potenciaCalefaccion) / p.retardoCalefaccion;
+    // Actuador de calefacción: dos bloques de primer orden en serie (G = 1, τ = 3 min)
+    estado.etapa1Calefaccion = primerOrden(estado.etapa1Calefaccion, ordenCalefaccion, 1, p.retardoCalefaccion);
+    estado.potenciaCalefaccion = primerOrden(estado.potenciaCalefaccion, estado.etapa1Calefaccion, 1, p.retardoCalefaccion);
 
-    // --- Planta: balance de calor del aire del sector ---
+    // Planta (invernadero): primer orden con G = 1 y τ = constanteTiempo / pérdidas
+    // La temperatura tiende a la "temperatura de equilibrio":
+    // la exterior + lo que aportan la calefacción y el sol, repartido entre las pérdidas
     const viento = entrada.viento;
     const perdidas = 1 + p.perdidaVentanas * aperturaVentanas * (1 + 0.15 * viento) + 0.03 * viento + perdidaPuertaAhora;
-    const calorQueSale = perdidas * (estado.tempReal - entrada.tempExterior);
-    const calorCalefaccion = p.gananciaCalefaccion * estado.potenciaCalefaccion;
-    const calorSol = p.gananciaSol * estado.radiacionEfectiva;
-    const velocidadDeCambio = (calorCalefaccion + calorSol - calorQueSale) / p.constanteTiempo;
+    const calorQueEntra = p.gananciaCalefaccion * estado.potenciaCalefaccion + p.gananciaSol * estado.radiacionEfectiva;
+    const tempEquilibrio = entrada.tempExterior + calorQueEntra / perdidas;
+    estado.tempReal = primerOrden(estado.tempReal, tempEquilibrio, 1, p.constanteTiempo / perdidas);
 
-    estado.tempReal += PASO * velocidadDeCambio; // método de Euler
+    // Elemento de medición (realimentación): primer orden con G = 1 y τ = 0,5 min
+    estado.salida = primerOrden(estado.salida, estado.tempReal, 1, p.retardoSensor);
 
     // guarda para despues mostrar
     estado.ordenCalefaccion = ordenCalefaccion;
     estado.aperturaVentanas = aperturaVentanas;
     estado.tiempo += PASO;
     registrarHistoria();
-    
+
     // las perturbaciones que ya terminaron se borran de la lista
     perturbacionesTemporales = perturbacionesTemporales.filter((perturbacion) => perturbacion.fin > estado.tiempo);
 }
@@ -174,7 +185,7 @@ function registrarHistoria() {
     historia.calefaccion.push(estado.ordenCalefaccion * 100);   // en %
     historia.ventanas.push(estado.aperturaVentanas * 100);      // en %
     historia.radiacion.push(estado.radiacionEfectiva);
-    
+
     while (historia.tiempo.length > 0 && historia.tiempo[0] < estado.tiempo - MEMORIA) {
         for (const clave in historia) historia[clave].shift();
     }
@@ -193,6 +204,7 @@ function avanzar(minutos) {
 
 
 // ===== INTERFAZ =====
+
 // ===== HERRAMIENTAS =====
 // busca un elemento de la página por su id del HTML
 function elemento(id) {
@@ -220,45 +232,27 @@ function reloj(minutos) {
 
 // ===== INDICADORES =====
 
-// promedio de un dato de la historia en los últimos minutos simulados
-function promedioReciente(dato, minutos, respaldo) {
-    let suma = 0, cantidad = 0;
-    for (let i = historia.tiempo.length - 1; i >= 0 && historia.tiempo[i] >= estado.tiempo - minutos; i--) {
-        suma += historia[dato][i];
-        cantidad++;
-    }
-    return cantidad > 0 ? suma / cantidad : respaldo;
-}
-
 function actualizarIndicadores() {
     // Valores filtrados: promedio del último minuto simulado, para que el ruido no haga temblar los números
-    const tempMostrada = promedioReciente("salida", 1, estado.salida);
-    const calefaccionMostrada = promedioReciente("calefaccion", 1, estado.ordenCalefaccion * 100);
-    const ventanasMostradas = promedioReciente("ventanas", 1, estado.aperturaVentanas * 100);
 
-    const error = entrada.referencia - tempMostrada;
+    const e = entrada.referencia - estado.salida; // señal de error: e = Vref − Vf
 
-    elemento("ro-t").textContent = formatear(tempMostrada, 1) + " °C";
+    elemento("ro-t").textContent = formatear(estado.salida, 1) + " °C";
     elemento("ro-sp").textContent = formatear(entrada.referencia, 1) + " °C";
-    elemento("ro-e").textContent = formatearConSigno(error, 1) + " °C";
-    elemento("ro-h").textContent = formatear(calefaccionMostrada, 0) + " %";
-    elemento("ro-v").textContent = formatear(ventanasMostradas, 0) + " %";
+    elemento("ro-e").textContent = formatearConSigno(e, 1) + " °C";
+    elemento("ro-h").textContent = formatear(estado.ordenCalefaccion * 100, 0) + " %";
+    elemento("ro-v").textContent = formatear(estado.aperturaVentanas * 100, 0) + " %";
 
-    // Error medio de los últimos 10 minutos (muestra el error en estado estacionario)
     let suma = 0, cantidad = 0;
     for (let i = historia.tiempo.length - 1; i >= 0 && historia.tiempo[i] >= estado.tiempo - 10; i--) {
         suma += historia.referencia[i] - historia.salida[i];
         cantidad++;
     }
-    if (cantidad > 0) {
-        const errorMedio = suma / cantidad;
-        elemento("ro-ess").textContent = formatearConSigno(errorMedio, 2) + " °C";
-    } else {
-        elemento("ro-ess").textContent = "–";
-    }
 
+    elemento("ro-ess").textContent = cantidad > 0 ? formatearConSigno(suma / cantidad, 2) + " °C" : "–";
     elemento("status-txt").textContent = (corriendo ? "Corriendo" : "En pausa") + " · t = " + reloj(estado.tiempo);
 }
+
 
 // ===== REGISTRO DE EVENTOS =====
 
@@ -338,7 +332,7 @@ function prepararLienzo(canvas) {
     }
     const lapiz = canvas.getContext("2d");
     lapiz.setTransform(escala, 0, 0, escala, 0, 0);
-    return {lapiz: lapiz, ancho: medidas.width, alto: medidas.height};
+    return { lapiz: lapiz, ancho: medidas.width, alto: medidas.height };
 }
 
 function pasoDeGrilla(rango, cantidadDeseada) {
