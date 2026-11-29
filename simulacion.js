@@ -233,7 +233,6 @@ function reloj(minutos) {
 // ===== INDICADORES =====
 
 function actualizarIndicadores() {
-    // Valores filtrados: promedio del último minuto simulado, para que el ruido no haga temblar los números
 
     const e = entrada.referencia - estado.salida; // señal de error: e = Vref − Vf
 
