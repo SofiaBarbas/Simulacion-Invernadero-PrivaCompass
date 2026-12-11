@@ -391,7 +391,8 @@ function dibujarGrafico(canvas, series, yMin, yMax, conEtiquetas) {
         lapiz.moveTo(margen.izq, y);
         lapiz.lineTo(ancho - margen.der, y);
         lapiz.stroke();
-        lapiz.fillText(formatear(valor, 0), margen.izq - 6, y);
+        const decimales = paso >= 1 ? 0 : (paso >= 0.1 ? 1 : 2);   // con escalas chicas, muestra decimales
+        lapiz.fillText(formatear(Math.abs(valor) < 1e-9 ? 0 : valor, decimales), margen.izq - 6, y);
     }
 
     // marcas del eje X (tiempo), cada 20 minutos
@@ -470,7 +471,8 @@ function dibujarGrafico(canvas, series, yMin, yMax, conEtiquetas) {
 let ultimoRefrescoIndicadores = -Infinity;   // -Infinity: la primera vez se muestran enseguida
 
 // calcula el rango del eje Y según los valores visibles, con un margen
-function rangoVisible(datos, margenExtra, rangoMinimo) {
+// redondeo: a qué múltiplo se redondean los bordes (1 = enteros, 0.1 = décimas)
+function rangoVisible(datos, margenExtra, rangoMinimo, redondeo = 1) {
     const tiempoInicial = Math.max(estado.tiempo, VENTANA) - VENTANA;
     let minimo = Infinity, maximo = -Infinity;
     for (const dato of datos) {
@@ -486,26 +488,51 @@ function rangoVisible(datos, margenExtra, rangoMinimo) {
         minimo = medio - rangoMinimo / 2;
         maximo = medio + rangoMinimo / 2;
     }
-    return [Math.floor(minimo - margenExtra), Math.ceil(maximo + margenExtra)];
+    return [Math.floor((minimo - margenExtra) / redondeo) * redondeo,
+        Math.ceil((maximo + margenExtra) / redondeo) * redondeo];
 }
 
-// dibuja los tres gráficos y actualiza los indicadores
+// dibuja los seis gráficos (uno por cada señal del lazo) y actualiza los indicadores
 function dibujarTodo() {
-    const [tempMin, tempMax] = rangoVisible(["salida", "referencia", "tempExterior"], 1, 6);
-    dibujarGrafico(elemento("c-temp"), [
-        { dato: "tempExterior", color: "--t-out", grosor: 1.5 },
-        { dato: "referencia", color: "--t-sp", grosor: 1.5, punteada: true },
-        { dato: "salida", color: "--t-in", grosor: 2 }
-    ], tempMin, tempMax, true);
+    
+    // 1. Valor de referencia
+    const [refMin, refMax] = rangoVisible(["referencia"], 1, 4);
+    dibujarGrafico(elemento("c-ref"), [
+        { dato: "referencia", color: "--t-sp", grosor: 2 }
+    ], refMin, refMax, true);
 
+    // 2. Señal de error
+    const [errMin, errMax] = rangoVisible(["error"], 0.2, 1, 0.5);
+    dibujarGrafico(elemento("c-error"), [
+        { dato: "error", color: "--err", grosor: 2 }
+    ], errMin, errMax);
+
+    // 3. Salida de los actuadores
     dibujarGrafico(elemento("c-act"), [
         { dato: "calefaccion", color: "--heat" },
         { dato: "ventanas", color: "--vent" }
     ], 0, 100);
 
+    // 4. Perturbaciones
+    const [pertMin, pertMax] = rangoVisible(["tempExterior", "radiacion", "viento"], 1, 10);
     dibujarGrafico(elemento("c-dist"), [
-        { dato: "radiacion", color: "--rad" }
-    ], 0, 1000);
+        { dato: "tempExterior", color: "--t-out" },
+        { dato: "radiacion", color: "--rad" },
+        { dato: "viento", color: "--wind" }
+    ], pertMin, pertMax);
+
+    // 5. Resultado
+    const [resMin, resMax] = rangoVisible(["tempReal", "referencia"], 1, 6);
+    dibujarGrafico(elemento("c-res"), [
+        { dato: "referencia", color: "--t-sp", grosor: 1.5, punteada: true },
+        { dato: "tempReal", color: "--t-in", grosor: 2 }
+    ], resMin, resMax);
+
+    // 6. Error de medición
+    const [medMin, medMax] = rangoVisible(["errorMedicion"], 0.02, 0.2, 0.1);
+    dibujarGrafico(elemento("c-med"), [
+        { dato: "errorMedicion", color: "--meas", grosor: 2 }
+    ], medMin, medMax);
 
     // los indicadores se refrescan 2 veces por segundo
     const ahora = performance.now();
