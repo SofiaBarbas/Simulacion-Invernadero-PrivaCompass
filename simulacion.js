@@ -67,8 +67,10 @@ function reiniciar() {
     };
 
     historia = {
-        tiempo: [], salida: [], referencia: [], tempExterior: [],
-        calefaccion: [], ventanas: [], radiacion: []
+        tiempo: [], salida: [], referencia: [], error: [],
+        calefaccion: [], ventanas: [],
+        tempExterior: [], radiacion: [], viento: [],
+        tempReal: [], errorMedicion: []
     };
     proximoRegistro = 0;
     eventos = [];
@@ -179,13 +181,29 @@ function registrarHistoria() {
     proximoRegistro += REGISTRO;
 
     historia.tiempo.push(estado.tiempo);
-    historia.salida.push(estado.salida);
+    historia.salida.push(estado.salida);  // Vf: lo que mide el sensor
+    
+    // 1. Valor de referencia
     historia.referencia.push(entrada.referencia);
+    
+    // 2. Señal de error: e = Vref − Vf
+    historia.error.push(entrada.referencia - estado.salida);
+    
+    // 3. Salida de los actuadores (en %): el calor que llega de verdad, después del retardo de los tubos
+    historia.calefaccion.push(estado.potenciaCalefaccion * 100);
+    historia.ventanas.push(estado.aperturaVentanas * 100);
+    
+    // 4. Perturbaciones (la radiación se guarda dividida por 100 para que entre en la misma escala)
     historia.tempExterior.push(entrada.tempExterior);
-    historia.calefaccion.push(estado.ordenCalefaccion * 100);   // en %
-    historia.ventanas.push(estado.aperturaVentanas * 100);      // en %
-    historia.radiacion.push(estado.radiacionEfectiva);
-
+    historia.radiacion.push(estado.radiacionEfectiva / 100);
+    historia.viento.push(entrada.viento);
+    
+    // 5. Resultado: la temperatura real del aire (salida de la planta)
+    historia.tempReal.push(estado.tempReal);
+    
+    // 6. Error de medición: lo que mide el sensor menos la temperatura real
+    historia.errorMedicion.push(estado.salida - estado.tempReal);
+    
     while (historia.tiempo.length > 0 && historia.tiempo[0] < estado.tiempo - MEMORIA) {
         for (const clave in historia) historia[clave].shift();
     }
