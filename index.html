@@ -115,32 +115,68 @@
 
         <!-- ===== GRÁFICOs Y REGISTROS DE COLUMNA DERECHA ===== -->
         <div class="charts">
+            
+            <!-- 1. Valor de referencia -->
             <div class="chart">
-                <div class="head"><span class="title">Temperatura (°C)</span>
+                <div class="head"><span class="title">1. Valor de referencia Vref (°C)</span>
                     <div class="legend">
-                        <span><i class="sw" style="background:var(--t-in)"></i>Temp. medida</span>
-                        <span><i class="sw" style="background:var(--t-sp)"></i>Val. Referencia</span>
-                        <span><i class="sw" style="background:var(--t-out)"></i>Temp. exterior</span>
+                        <span><i class="sw" style="background:var(--t-sp)"></i>Vref</span>
                         <span><i class="sw" style="background:var(--event)"></i>Evento</span>
                     </div>
                 </div>
-                <canvas id="c-temp"></canvas>
+                <canvas id="c-ref"></canvas>
             </div>
+            
+            <!-- 2. Señal de error -->
             <div class="chart">
-                <div class="head"><span class="title">Actuadores (% de salida)</span>
+                <div class="head"><span class="title">2. Señal de error e = Vref − Vf (°C)</span>
+                    <div class="legend"><span><i class="sw" style="background:var(--err)"></i>e</span></div>
+                </div>
+                <canvas id="c-error"></canvas>
+            </div>
+            
+            <!-- 3. Salida de los actuadores -->
+            <div class="chart">
+                <div class="head"><span class="title">3. Salida de los actuadores (%)</span>
                     <div class="legend">
-                        <span><i class="sw" style="background:var(--heat)"></i>Calefacción</span>
-                        <span><i class="sw" style="background:var(--vent)"></i>Ventanas</span>
+                        <span><i class="sw" style="background:var(--heat)"></i>Calor que entregan los tubos</span>
+                        <span><i class="sw" style="background:var(--vent)"></i>Apertura de ventanas</span>
                     </div>
                 </div>
                 <canvas id="c-act"></canvas>
             </div>
+            
+            <!-- 4. Perturbaciones -->
             <div class="chart">
-                <div class="head"><span class="title">Radiación solar (W/m²)</span>
-                    <div class="legend"><span><i class="sw" style="background:var(--rad)"></i>Radiación que llega al invernadero</span></div>
+                <div class="head"><span class="title">4. Perturbaciones</span>
+                    <div class="legend">
+                        <span><i class="sw" style="background:var(--t-out)"></i>Temp. exterior (°C)</span>
+                        <span><i class="sw" style="background:var(--rad)"></i>Radiación (×100 W/m²)</span>
+                        <span><i class="sw" style="background:var(--wind)"></i>Viento (m/s)</span>
+                    </div>
                 </div>
                 <canvas id="c-dist"></canvas>
             </div>
+            
+            <!-- 5. Resultado -->
+            <div class="chart">
+                <div class="head"><span class="title">5. Resultado: temperatura real del aire (°C)</span>
+                    <div class="legend">
+                        <span><i class="sw" style="background:var(--t-in)"></i>Temp. real</span>
+                        <span><i class="sw" style="background:var(--t-sp)"></i>Vref</span>
+                    </div>
+                </div>
+                <canvas id="c-res"></canvas>
+            </div>
+            
+            <!-- 6. Error de medición -->
+            <div class="chart">
+                <div class="head"><span class="title">6. Error de medición = Vf − temp. real (°C)</span>
+                    <div class="legend"><span><i class="sw" style="background:var(--meas)"></i>Error de medición</span></div>
+                </div>
+                <canvas id="c-med"></canvas>
+            </div>
+            
             <section class="panel">
                 <h2>Registro de eventos</h2>
                 <ul class="log" id="log"><li class="empty">Todavía no hay eventos. Cambiá la entrada o agregá una perturbación.</li></ul>
