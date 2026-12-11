@@ -13,6 +13,9 @@
   --vent: #1c88ad;      /* serie: ventanas */
   --rad: #a88608;       /* serie: radiación */
   --event: #b23a5c;     /* marcas de eventos */
+  --err: #7a3db8;       /* serie: señal de error */
+  --wind: #5f7a68;      /* serie: viento */
+  --meas: #b0458a;      /* serie: error de medición */
   --font-ui: "Archivo", "Helvetica Neue", Arial, sans-serif;
   --font-data: "JetBrains Mono", Consolas, monospace;
 }
@@ -20,9 +23,24 @@
 /* Para Modo oscuro */
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0e1411; --panel: #151d19; --fg: #e2ebe5; --muted: #93a69b; --line: #2a3831; --soft: #1c2621;
-    --accent: #4fc39c; --t-in: #3cc9a4; --t-sp: #e2ebe5; --t-out: #8fa3dc; --heat: #f0a04a; --vent: #5cc2e6;
-    --rad: #e0be44; --event: #e3708f; color-scheme: dark;
+    --bg: #0e1411;
+    --panel: #151d19; 
+    --fg: #e2ebe5; 
+    --muted: #93a69b;
+    --line: #2a3831; 
+    --soft: #1c2621;
+    --accent: #4fc39c; 
+    --t-in: #3cc9a4;
+    --t-sp: #e2ebe5; 
+    --t-out: #8fa3dc; 
+    --heat: #f0a04a; 
+    --vent: #5cc2e6;
+    --rad: #e0be44; 
+    --event: #e3708f;
+    --err: #b48be8;
+    --wind: #9fb8a7; 
+    --meas: #e58cc4;
+    color-scheme: dark;
   }
 }
 
@@ -101,9 +119,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--muted); font-size: 12px; }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 canvas { width: 100%; display: block; }
-#c-temp { height: 260px; }
-#c-act  { height: 150px; }
-#c-dist { height: 150px; }
+.chart canvas { height: 170px; }   /* los seis gráficos con la misma altura */
 
 .log { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 13px; max-height: 150px; overflow-y: auto; }
 .log li { display: flex; gap: 8px; }
